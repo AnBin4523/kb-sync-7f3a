@@ -9,7 +9,10 @@
     {
       "Effect": "Allow",
       "Action": "iam:PassRole",
-      "Resource": "arn:aws:iam::233320878993:role/kb-sync-task-execution"
+      "Resource": [
+        "arn:aws:iam::233320878993:role/kb-sync-task-execution",
+        "arn:aws:iam::233320878993:role/kb-sync-task"
+      ]
     }
   ]
 }
