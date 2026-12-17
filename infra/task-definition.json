@@ -1,0 +1,29 @@
+{
+  "family": "kb-sync",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": {"cpuArchitecture": "X86_64", "operatingSystemFamily": "LINUX"},
+  "executionRoleArn": "arn:aws:iam::233320878993:role/kb-sync-task-execution",
+  "containerDefinitions": [{
+    "name": "kb-sync",
+    "image": "233320878993.dkr.ecr.ap-southeast-1.amazonaws.com/kb-sync:latest",
+    "essential": true,
+    "environment": [
+      {"name": "FILE_SEARCH_STORE", "value": "fileSearchStores/optibotkb-hleuzgdoipu1"}
+    ],
+    "secrets": [
+      {"name": "GEMINI_API_KEY",
+       "valueFrom": "arn:aws:ssm:ap-southeast-1:233320878993:parameter/kb-sync/GEMINI_API_KEY"}
+    ],
+    "logConfiguration": {
+      "logDriver": "awslogs",
+      "options": {
+        "awslogs-group": "/ecs/kb-sync",
+        "awslogs-region": "ap-southeast-1",
+        "awslogs-stream-prefix": "job"
+      }
+    }
+  }]
+}

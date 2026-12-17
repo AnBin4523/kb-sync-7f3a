@@ -1,0 +1,17 @@
+{
+  "Arn": "arn:aws:ecs:ap-southeast-1:233320878993:cluster/kb-sync",
+  "RoleArn": "arn:aws:iam::233320878993:role/kb-sync-scheduler",
+  "EcsParameters": {
+    "TaskDefinitionArn": "arn:aws:ecs:ap-southeast-1:233320878993:task-definition/kb-sync:1",
+    "LaunchType": "FARGATE",
+    "TaskCount": 1,
+    "NetworkConfiguration": {
+      "awsvpcConfiguration": {
+        "Subnets": ["subnet-07c9215fa139b35ac","subnet-0b05869b03508f579","subnet-0609e77c57e0a4906"],
+        "SecurityGroups": ["sg-00d92ac741ae0288c"],
+        "AssignPublicIp": "ENABLED"
+      }
+    }
+  },
+  "RetryPolicy": {"MaximumRetryAttempts": 0}
+}
