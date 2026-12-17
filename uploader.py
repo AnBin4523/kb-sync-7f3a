@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from google import genai
+from google.genai import errors
 
 from scraper import OUTPUT_DIR, Article
 
@@ -14,6 +15,9 @@ from scraper import OUTPUT_DIR, Article
 MAX_TOKENS_PER_CHUNK = 400
 OVERLAP_TOKENS = 60
 POLL_SECONDS = 2
+MAX_ATTEMPTS = 5
+# The resumable upload endpoint sometimes answers 404 when its upload session expires
+RETRYABLE_CODES = {404, 408, 429, 500, 502, 503, 504}
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +27,7 @@ class SyncStats:
     added: int = 0
     updated: int = 0
     skipped: int = 0
+    failed: int = 0
     chunks: int = 0
 
 
@@ -41,6 +46,20 @@ def existing_documents(client: genai.Client, store: str) -> dict[str, tuple[str,
         if "article_id" in meta:
             found[meta["article_id"]] = (doc.name, meta.get("content_hash", ""))
     return found
+
+
+def upload_with_retry(client: genai.Client, store: str, article: Article) -> None:
+    """Upload one article, retrying transient API errors with exponential backoff."""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            upload(client, store, article)
+            return
+        except errors.APIError as exc:
+            if exc.code not in RETRYABLE_CODES or attempt == MAX_ATTEMPTS:
+                raise
+            wait = 2**attempt
+            log.warning("Upload of %s got %s, retry %d in %ds", article.slug, exc.code, attempt, wait)
+            time.sleep(wait)
 
 
 def upload(client: genai.Client, store: str, article: Article) -> None:
@@ -74,7 +93,9 @@ def upload(client: genai.Client, store: str, article: Article) -> None:
 def sync(articles: list[Article]) -> SyncStats:
     """Upload new and changed articles; leave unchanged ones alone."""
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    store = os.environ["FILE_SEARCH_STORE"]
+    store = os.environ.get("FILE_SEARCH_STORE", "").strip()
+    if not store.startswith("fileSearchStores/"):
+        raise SystemExit("FILE_SEARCH_STORE is not set; expected fileSearchStores/...")
     existing = existing_documents(client, store)
     stats = SyncStats()
 
@@ -83,13 +104,21 @@ def sync(articles: list[Article]) -> SyncStats:
         if current and current[1] == article.content_hash:
             stats.skipped += 1
             continue
+        try:
+            # Upload the new version before deleting the old one, so a failed
+            # upload never leaves the article missing from the store
+            upload_with_retry(client, store, article)
+            if current:
+                client.file_search_stores.documents.delete(name=current[0], config={"force": True})
+        except (errors.APIError, RuntimeError) as exc:
+            stats.failed += 1
+            log.error("Failed %s: %s", article.slug, exc)
+            continue
         if current:
-            client.file_search_stores.documents.delete(name=current[0], config={"force": True})
             stats.updated += 1
         else:
             stats.added += 1
-        upload(client, store, article)
         stats.chunks += estimate_chunks(article.markdown)
-        log.info("Uploaded %s", article.slug)
+        log.info("%s %s", "Updated" if current else "Added", article.slug)
 
     return stats

@@ -15,11 +15,12 @@ def main() -> int:
     articles = scrape()
     stats = sync(articles)
     logging.info(
-        "Done: added=%d updated=%d skipped=%d files_uploaded=%d chunks_embedded~%d",
-        stats.added, stats.updated, stats.skipped,
+        "Done: added=%d updated=%d skipped=%d failed=%d files_uploaded=%d chunks_embedded~%d",
+        stats.added, stats.updated, stats.skipped, stats.failed,
         stats.added + stats.updated, stats.chunks,
     )
-    return 0
+    # A non-zero exit marks the scheduled run as failed so it shows up in the logs
+    return 1 if stats.failed else 0
 
 
 if __name__ == "__main__":
